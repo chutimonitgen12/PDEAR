@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการ 4 ร้านค้าออนไลน์ (Google Sheets)</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        
+        /* Header & Shop Selector */
+        .header-section { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #34495e; }
+        .header-section h1 { margin: 0; color: #2c3e50; font-size: 1.8em; }
+        .shop-selector { padding: 10px; font-size: 1.1em; border-radius: 5px; border: 2px solid #3498db; background-color: #ebf5fb; font-weight: bold; color: #2980b9; cursor: pointer; outline: none; }
+        
+        /* Navigation Tabs */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab-btn { padding: 10px 20px; background: #ecf0f1; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: #2c3e50; flex: 1; }
+        .tab-btn.active { background: #3498db; color: white; }
+        .tab-btn:hover:not(.active) { background: #bdc3c7; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Dashboard & Cards */
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { padding: 20px; border-radius: 8px; color: white; text-align: center; }
+        .card h3 { margin: 0 0 10px 0; font-size: 1.1em; opacity: 0.9; }
+        .card p { margin: 0; font-size: 1.8em; font-weight: bold; }
+        .bg-blue { background: #3498db; }
+        .bg-green { background: #2ecc71; }
+        .bg-purple { background: #9b59b6; }
+        .bg-orange { background: #f39c12; }
+
+        /* Export Section */
+        .export-section { background: #fdf2e9; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 20px; border: 1px dashed #e67e22; }
+        .btn-export { padding: 10px 20px; background-color: #e67e22; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin: 0 5px; }
+        .btn-export:hover { background-color: #d35400; }
+
+        /* Forms & Tables */
+        .form-group { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; background: #f9f9f9; padding: 15px; border-radius: 8px; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 150px; }
+        
+        button.action-btn { padding: 10px 20px; background-color: #2c3e50; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; white-space: nowrap; }
+        button.action-btn:hover { opacity: 0.9; }
+        
+        button.edit-btn { background-color: #f39c12; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-right: 5px; }
+        button.edit-btn:hover { background-color: #d68910; }
+        
+        button.delete-btn { background-color: #e74c3c; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        button.delete-btn:hover { background-color: #c0392b; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.95em; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background-color: #f4f6f7; color: #2c3e50; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .low-stock { color: #e74c3c; font-weight: bold; }
+        
+        .loading-status { text-align: center; color: #7f8c8d; font-style: italic; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-section">
+        <h1>🏪 ระบบจัดการร้านค้า (Cloud Sync)</h1>
+        <select id="shopSelector" class="shop-selector" onchange="changeShop()">
+            <option value="shop1">🏢 ร้านที่ 1</option>
+            <option value="shop2">🏢 ร้านที่ 2</option>
+            <option value="shop3">🏢 ร้านที่ 3</option>
+            <option value="shop4">🏢 ร้านที่ 4</option>
+        </select>
+    </div>
+    
+    <div id="loadingText" class="loading-status">กำลังโหลดข้อมูลจาก Google Sheets...</div>
+    
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('dashboard')">📊 แดชบอร์ดสรุปยอด</button>
+        <button class="tab-btn" onclick="openTab('pos')">🛒 บันทึกการขาย</button>
+        <button class="tab-btn" onclick="openTab('stock')">📦 สต๊อกสินค้า</button>
+        <button class="tab-btn" onclick="openTab('accounting')">💰 บัญชีรับ-จ่าย</button>
+    </div>
+
+    <div id="dashboard" class="tab-content active">
+        <div class="dashboard-grid">
+            <div class="card bg-blue">
+                <h3>ยอดขายวันนี้</h3>
+                <p><span id="dashTodaySales">0</span> ฿</p>
+            </div>
+            <div class="card bg-green">
+                <h3>ยอดขายเดือนนี้</h3>
+                <p><span id="dashMonthSales">0</span> ฿</p>
+            </div>
+            <div class="card bg-purple">
+                <h3>มูลค่าสต๊อกคงเหลือ</h3>
+                <p><span id="dashStockValue">0</span> ฿</p>
+            </div>
+            <div class="card bg-orange">
+                <h3>บัญชีคงเหลือสุทธิ</h3>
+                <p><span id="dashBalance">0</span> ฿</p>
+            </div>
+        </div>
+
+        <div class="export-section">
+            <h3 style="margin-top: 0; color: #d35400;">📥 ดาวน์โหลดรายงานบัญชี</h3>
+            <button class="btn-export" onclick="exportSummary('daily')">📊 สรุปรายวัน (CSV)</button>
+            <button class="btn-export" onclick="exportSummary('monthly')">📈 สรุปรายเดือน (CSV)</button>
+        </div>
+    </div>
+
+    <div id="pos" class="tab-content">
+        <div class="form-group">
+            <input type="date" id="saleDate" required>
+            <select id="saleItemSelect">
+                <option value="">-- เลือกสินค้า --</option>
+            </select>
+            <input type="number" id="saleQty" placeholder="จำนวนที่ขาย" min="1" required>
+            <button class="action-btn" onclick="addSale()">บันทึกการขาย</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>วันที่</th>
+                    <th>สินค้า</th>
+                    <th>ราคา/หน่วย</th>
+                    <th class="text-center">จำนวน</th>
+                    <th class="text-right">ยอดรวม (บาท)</th>
+                    <th class="text-center">จัดการ</th>
+                </tr>
+            </thead>
+            <tbody id="salesTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="stock" class="tab-content">
+        <div class="form-group">
+            <input type="text" id="stockName" placeholder="ชื่อสินค้า" required>
+            <input type="number" id="stockPrice" placeholder="ราคาขาย" min="0" required>
+            <input type="number" id="stockQty" placeholder="จำนวนเริ่มต้น" min="0" required>
+            <button class="action-btn" id="btnSaveStock" onclick="saveStockBtn()">เพิ่มสินค้าใหม่</button>
+            <button class="action-btn" id="btnCancelEdit" style="display:none; background-color: #95a5a6;" onclick="cancelEditStock()">ยกเลิก</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>รหัส</th>
+                    <th>ชื่อสินค้า</th>
+                    <th class="text-right">ราคาขาย</th>
+                    <th class="text-center">คงเหลือ</th>
+                    <th class="text-right">มูลค่ารวม</th>
+                    <th class="text-center">จัดการ</th>
+                </tr>
+            </thead>
+            <tbody id="stockTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="accounting" class="tab-content">
+        <div class="form-group">
+            <input type="date" id="accDate" required>
+            <select id="accType">
+                <option value="income">รายรับ (อื่นๆ)</option>
+                <option value="expense">รายจ่าย</option>
+            </select>
+            <input type="text" id="accDesc" placeholder="รายการ" required>
+            <input type="number" id="accAmount" placeholder="จำนวนเงิน" min="0" required>
+            <button class="action-btn" onclick="addAccount()">บันทึกบัญชี</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>วันที่</th>
+                    <th>ประเภท</th>
+                    <th>รายการ</th>
+                    <th class="text-right">จำนวนเงิน</th>
+                    <th class="text-center">จัดการ</th>
+                </tr>
+            </thead>
+            <tbody id="accTableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // นำ URL ที่ได้จากขั้นตอนที่ 2 มาวางในเครื่องหมายคำพูดด้านล่างนี้
+    // ==========================================
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyYjxceAA6GJBo7gq09vGiCCYJg4Don1pPhFtlUYIQcNQyT83qo5JSrGk4uGLihqdkK/exec";
+
+    const defaultShopData = () => ({ stock: [], sales: [], accounts: [] });
+    let appData = {
+        shop1: defaultShopData(),
+        shop2: defaultShopData(),
+        shop3: defaultShopData(),
+        shop4: defaultShopData()
+    };
+    
+    let currentShop = 'shop1';
+    let editingStockId = null;
+    
+    const todayStr = new Date().toISOString().split('T')[0];
+    document.getElementById('saleDate').value = todayStr;
+    document.getElementById('accDate').value = todayStr;
+
+    // ฟังก์ชันดึงข้อมูลจาก Google Sheets เมื่อเปิดหน้าเว็บ
+    async function loadDataFromSheets() {
+        if (WEB_APP_URL.includes("วาง_URL_ที่ได้จาก")) {
+            document.getElementById('loadingText').innerText = "⚠️ ยังไม่ได้ใส่ Web App URL ในโค้ด HTML เมนูส่วนนี้จะยังไม่ทำงานบนคลาวด์";
+            document.getElementById('loadingText').style.color = "#e74c3c";
+            updateAllViews();
+            return;
+        }
+        try {
+            const response = await fetch(WEB_APP_URL);
+            appData = await response.json();
+            document.getElementById('loadingText').innerText = "🟢 เชื่อมต่อฐานข้อมูลคลาวด์ Google Sheets เรียบร้อย";
+            document.getElementById('loadingText').style.color = "#2ecc71";
+            updateAllViews();
+        } catch (error) {
+            document.getElementById('loadingText').innerText = "🔴 การเชื่อมต่อผิดพลาด กรุณาตรวจสอบสิทธิ์การ Deploy ของท่าน";
+            document.getElementById('loadingText').style.color = "#e74c3c";
+            console.error(error);
+        }
+    }
+
+    // ฟังก์ชันส่งข้อมูลไปบันทึกบนคลาวด์
+    async function saveData() {
+        updateAllViews(); 
+        if (WEB_APP_URL.includes("วาง_URL_ที่ได้จาก")) return;
+        
+        document.getElementById('loadingText').innerText = "🔄 กำลังอัปเดตข้อมูลขึ้นคลาวด์...";
+        document.getElementById('loadingText').style.color = "#f39c12";
+        
+        try {
+            await fetch(WEB_APP_URL, {
+                method: "POST",
+                body: JSON.stringify(appData),
+                headers: { "Content-Type": "text/plain;charset=utf-8" }
+            });
+            document.getElementById('loadingText').innerText = "🟢 บันทึกข้อมูลและซิงค์คลาวด์สำเร็จ";
+            document.getElementById('loadingText').style.color = "#2ecc71";
+        } catch (error) {
+            document.getElementById('loadingText').innerText = "❌ บันทึกข้อมูลไม่สำเร็จ ข้อมูลในเครื่องอาจไม่ตรงกับระบบคลาวด์";
+            document.getElementById('loadingText').style.color = "#e74c3c";
+            console.error(error);
+        }
+    }
+
+    function changeShop() {
+        currentShop = document.getElementById('shopSelector').value;
+        cancelEditStock();
+        updateAllViews();
+    }
+
+    function openTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    function updateAllViews() {
+        renderStock();
+        renderSales();
+        renderAccounts();
+        updateDashboard();
+        updateSaleDropdown();
+    }
+
+    /* --- ระบบสต๊อก (Stock) --- */
+    function saveStockBtn() {
+        const name = document.getElementById('stockName').value;
+        const price = parseFloat(document.getElementById('stockPrice').value);
+        const qty = parseInt(document.getElementById('stockQty').value);
+
+        if (!name || isNaN(price) || price < 0 || isNaN(qty) || qty < 0) {
+            return alert('กรุณากรอกข้อมูลสินค้าให้ครบถ้วนและถูกต้อง');
+        }
+
+        if (editingStockId) {
+            const index = appData[currentShop].stock.findIndex(i => i.id === editingStockId);
+            if (index !== -1) {
+                appData[currentShop].stock[index].name = name;
+                appData[currentShop].stock[index].price = price;
+                appData[currentShop].stock[index].qty = qty;
+            }
+            cancelEditStock(); 
+        } else {
+            appData[currentShop].stock.push({ id: Date.now(), name, price, qty });
+            clearStockForm();
+        }
+        saveData();
+    }
+
+    function editStock(id) {
+        const item = appData[currentShop].stock.find(i => i.id === id);
+        if (item) {
+            document.getElementById('stockName').value = item.name;
+            document.getElementById('stockPrice').value = item.price;
+            document.getElementById('stockQty').value = item.qty;
+            editingStockId = id;
+            
+            const btnSave = document.getElementById('btnSaveStock');
+            btnSave.innerText = 'บันทึกการแก้ไข';
+            btnSave.style.backgroundColor = '#27ae60';
+            document.getElementById('btnCancelEdit').style.display = 'inline-block';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    function deleteStock(id) {
+        if(confirm('คุณต้องการลบสินค้านี้ออกจากสต๊อกใช่หรือไม่?')) {
+            appData[currentShop].stock = appData[currentShop].stock.filter(i => i.id !== id);
+            if(editingStockId === id) cancelEditStock();
+            saveData();
+        }
+    }
+
+    function cancelEditStock() {
+        editingStockId = null;
+        const btnSave = document.getElementById('btnSaveStock');
+        btnSave.innerText = 'เพิ่มสินค้าใหม่';
+        btnSave.style.backgroundColor = '#2c3e50';
+        document.getElementById('btnCancelEdit').style.display = 'none';
+        clearStockForm();
+    }
+
+    function clearStockForm() {
+        document.getElementById('stockName').value = '';
+        document.getElementById('stockPrice').value = '';
+        document.getElementById('stockQty').value = '';
+    }
+
+    function renderStock() {
+        const tbody = document.getElementById('stockTableBody');
+        tbody.innerHTML = '';
+        appData[currentShop].stock.forEach((item, index) => {
+            const isLow = item.qty < 5 ? 'low-stock' : '';
+            tbody.innerHTML += `<tr>
+                <td>P-${String(index+1).padStart(3, '0')}</td>
+                <td>${item.name}</td>
+                <td class="text-right">${item.price.toLocaleString()}</td>
+                <td class="text-center ${isLow}">${item.qty}</td>
+                <td class="text-right">${(item.price * item.qty).toLocaleString()}</td>
+                <td class="text-center">
+                    <button class="edit-btn" onclick="editStock(${item.id})">แก้ไข</button>
+                    <button class="delete-btn" onclick="deleteStock(${item.id})">ลบ</button>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function updateSaleDropdown() {
+        const select = document.getElementById('saleItemSelect');
+        select.innerHTML = '<option value="">-- เลือกสินค้า --</option>';
+        appData[currentShop].stock.forEach(item => {
+            select.innerHTML += `<option value="${item.id}">${item.name} (เหลือ ${item.qty})</option>`;
+        });
+    }
+
+    /* --- ระบบบันทึกการขาย (Sales) --- */
+    function addSale() {
+        const date = document.getElementById('saleDate').value;
+        const itemId = parseInt(document.getElementById('saleItemSelect').value);
+        const qty = parseInt(document.getElementById('saleQty').value);
+        
+        if (!date || isNaN(itemId) || isNaN(qty) || qty <= 0) return alert('กรอกข้อมูลให้ครบถ้วน');
+
+        const stockItem = appData[currentShop].stock.find(i => i.id === itemId);
+        if (stockItem.qty < qty) return alert('สินค้าในสต๊อกไม่เพียงพอ!');
+
+        stockItem.qty -= qty;
+        const total = stockItem.price * qty;
+        appData[currentShop].sales.push({ id: Date.now(), date, itemName: stockItem.name, price: stockItem.price, qty, total });
+        
+        saveData();
+        document.getElementById('saleQty').value = '';
+    }
+
+    function deleteSale(id) {
+        if(confirm('ยกเลิกรายการขายนี้?')) {
+            appData[currentShop].sales = appData[currentShop].sales.filter(s => s.id !== id);
+            saveData();
+        }
+    }
+
+    function renderSales() {
+        const tbody = document.getElementById('salesTableBody');
+        tbody.innerHTML = '';
+        const sortedSales = [...appData[currentShop].sales].sort((a, b) => new Date(b.date) - new Date(a.date));
+        sortedSales.forEach(sale => {
+            tbody.innerHTML += `<tr>
+                <td>${sale.date}</td>
+                <td>${sale.itemName}</td>
+                <td>${sale.price.toLocaleString()}</td>
+                <td class="text-center">${sale.qty}</td>
+                <td class="text-right">${sale.total.toLocaleString()}</td>
+                <td class="text-center"><button class="delete-btn" onclick="deleteSale(${sale.id})">ลบ</button></td>
+            </tr>`;
+        });
+    }
+
+    /* --- ระบบบัญชี (Accounting) --- */
+    function addAccount() {
+        const date = document.getElementById('accDate').value;
+        const type = document.getElementById('accType').value;
+        const desc = document.getElementById('accDesc').value;
+        const amount = parseFloat(document.getElementById('accAmount').value);
+
+        if (date && desc && amount >= 0) {
+            appData[currentShop].accounts.push({ id: Date.now(), date, type, desc, amount });
+            saveData();
+            document.getElementById('accDesc').value = '';
+            document.getElementById('accAmount').value = '';
+        }
+    }
+
+    function deleteAccount(id) {
+        if(confirm('ลบรายการบัญชีนี้?')) {
+            appData[currentShop].accounts = appData[currentShop].accounts.filter(a => a.id !== id);
+            saveData();
+        }
+    }
+
+    function renderAccounts() {
+        const tbody = document.getElementById('accTableBody');
+        tbody.innerHTML = '';
+        const sortedAcc = [...appData[currentShop].accounts].sort((a, b) => new Date(b.date) - new Date(a.date));
+        sortedAcc.forEach(acc => {
+            const typeText = acc.type === 'income' ? '<span style="color:#2ecc71;">รายรับ</span>' : '<span style="color:#e74c3c;">รายจ่าย</span>';
+            tbody.innerHTML += `<tr>
+                <td>${acc.date}</td>
+                <td>${typeText}</td>
+                <td>${acc.desc}</td>
+                <td class="text-right">${acc.amount.toLocaleString()}</td>
+                <td class="text-center"><button class="delete-btn" onclick="deleteAccount(${acc.id})">ลบ</button></td>
+            </tr>`;
+        });
+    }
+
+    /* --- Dashboard --- */
+    function updateDashboard() {
+        const todayMonthStr = todayStr.substring(0, 7);
+        const shop = appData[currentShop];
+        
+        let todaySales = 0, monthSales = 0, totalIncome = 0, totalExpense = 0;
+        
+        shop.sales.forEach(sale => {
+            if (sale.date === todayStr) todaySales += sale.total;
+            if (sale.date.startsWith(todayMonthStr)) monthSales += sale.total;
+            totalIncome += sale.total; 
+        });
+
+        let stockValue = shop.stock.reduce((sum, item) => sum + (item.price * item.qty), 0);
+        
+        shop.accounts.forEach(acc => {
+            if (acc.type === 'income') totalIncome += acc.amount;
+            else totalExpense += acc.amount;
+        });
+
+        document.getElementById('dashTodaySales').innerText = todaySales.toLocaleString();
+        document.getElementById('dashMonthSales').innerText = monthSales.toLocaleString();
+        document.getElementById('dashStockValue').innerText = stockValue.toLocaleString();
+        document.getElementById('dashBalance').innerText = (totalIncome - totalExpense).toLocaleString();
+    }
+
+    /* --- สรุปรายงานดาวน์โหลด CSV --- */
+    function exportSummary(period) {
+        const shop = appData[currentShop];
+        let summary = {}; 
+
+        shop.sales.forEach(s => {
+            const key = period === 'daily' ? s.date : s.date.substring(0, 7);
+            if (!summary[key]) summary[key] = { sales: 0, income: 0, expense: 0 };
+            summary[key].sales += s.total;
+        });
+
+        shop.accounts.forEach(a => {
+            const key = period === 'daily' ? a.date : a.date.substring(0, 7);
+            if (!summary[key]) summary[key] = { sales: 0, income: 0, expense: 0 };
+            
+            if (a.type === 'income') summary[key].income += a.amount;
+            else summary[key].expense += a.amount;
+        });
+
+        const keys = Object.keys(summary).sort((a, b) => new Date(b) - new Date(a));
+        if (keys.length === 0) return alert('ไม่มีข้อมูลสำหรับ Export ในร้านค้านี้');
+
+        let csvContent = "\uFEFF"; 
+        csvContent += (period === 'daily' ? "วันที่" : "เดือน (ปี-เดือน)") + ",ยอดขาย (บาท),รายรับอื่นๆ (บาท),รายจ่าย (บาท),กำไรสุทธิคงเหลือ (บาท)\n";
+
+        keys.forEach(key => {
+            const row = summary[key];
+            const netBalance = row.sales + row.income - row.expense;
+            csvContent += `"${key}","${row.sales}","${row.income}","${row.expense}","${netBalance}"\n`;
+        });
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        const shopNameText = document.getElementById('shopSelector').options[document.getElementById('shopSelector').selectedIndex].text.replace(/ /g, '_');
+        
+        link.setAttribute("href", url);
+        link.setAttribute("download", `Report_${period}_${shopNameText}.csv`);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // เริ่มทำงานระบบดึงข้อมูลจาก Cloud
+    loadDataFromSheets();
+</script>
+
+</body>
+</html>
